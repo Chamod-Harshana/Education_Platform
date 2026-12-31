@@ -28,8 +28,26 @@ const DEFAULT_BATCHES = [
 ];
 
 const INITIAL_USERS = [
-  { username: "dhanushka", password: "dhanushka123#", role: "admin" },
-  { username: "pasindu", password: "pasindu123#", role: "student" },
+  {
+    username: "dhanushka",
+    password: "dhanushka123#",
+    role: "admin",
+    fullName: "Dhanushka",
+    phone: "0770000000",
+    batch: "ALL",
+    status: "ACTIVE",
+    createdAt: "2027-01-01",
+  },
+  {
+    username: "pasindu",
+    password: "pasindu123#",
+    role: "student",
+    fullName: "Pasindu Perera",
+    phone: "0771234567",
+    batch: "2028",
+    status: "ACTIVE",
+    createdAt: "2027-01-01",
+  },
 ];
 
 const TEXT = {
@@ -37,6 +55,8 @@ const TEXT = {
     navHome: "Home",
     navClasses: "Classes",
     navAbout: "About",
+    navMyCourse: "My Course",
+    navAdminPanel: "Admin Panel",
     signIn: "Sign in",
     logout: "Logout",
     heroTag: "A/L COMBINED MATHEMATICS",
@@ -84,6 +104,8 @@ const TEXT = {
     navHome: "මුල් පිටුව",
     navClasses: "පන්ති",
     navAbout: "අප ගැන",
+    navMyCourse: "මගේ පාඨමාලාව",
+    navAdminPanel: "Admin Panel",
     signIn: "Sign in",
     logout: "Logout",
     heroTag: "උසස් පෙළ සංයුක්ත ගණිතය",
@@ -153,15 +175,43 @@ export default function App() {
     return saved ? JSON.parse(saved) : {};
   });
 
+  const [activePage, setActivePage] = useState("home"); // "home" | "my-course"
+  const [zoomLinks, setZoomLinks] = useState(() => {
+    const saved = localStorage.getItem("bp_zoom_links");
+    return saved ? JSON.parse(saved) : [];
+  });
+  const [zoomForm, setZoomForm] = useState({
+    batch: "2028",
+    title: "",
+    link: "",
+    date: "",
+    time: "",
+  });
+  const [pdfs, setPdfs] = useState(() => {
+    const saved = localStorage.getItem("bp_pdfs");
+    return saved ? JSON.parse(saved) : [];
+  });
+  const [pdfBatch, setPdfBatch] = useState("2028");
+  const [pdfTitle, setPdfTitle] = useState("");
+  const [adminBatchTab, setAdminBatchTab] = useState("2028");
+  const [studentSearch, setStudentSearch] = useState("");
+  const [studentFilter, setStudentFilter] = useState("ALL"); // "ALL" | "PENDING" | "ACTIVE"
+
   const [authModal, setAuthModal] = useState(null); // "login" | "signup" | null
   const [loginForm, setLoginForm] = useState({ username: "", password: "" });
   const [showPassword, setShowPassword] = useState(false);
   const [failedAttempts, setFailedAttempts] = useState(0);
   const [lockUntil, setLockUntil] = useState(0);
   const [signupForm, setSignupForm] = useState({
+    fullName: "",
+    age: "",
+    school: "",
+    phone: "",
+    attempt: "1st",
     username: "",
     password: "",
-    batch: "2027",
+    confirmPassword: "",
+    batch: "2028",
   });
   const [authError, setAuthError] = useState("");
 
@@ -191,6 +241,14 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem("bp_joined", JSON.stringify(joinedBatches));
   }, [joinedBatches]);
+
+  useEffect(() => {
+    localStorage.setItem("bp_zoom_links", JSON.stringify(zoomLinks));
+  }, [zoomLinks]);
+
+  useEffect(() => {
+    localStorage.setItem("bp_pdfs", JSON.stringify(pdfs));
+  }, [pdfs]);
 
   const showToast = (msg) => {
     setToast(msg);
@@ -224,18 +282,45 @@ export default function App() {
       return;
     }
     setFailedAttempts(0);
-    setCurrentUser({ username: found.username, role: found.role });
+    setCurrentUser({
+      username: found.username,
+      role: found.role,
+      fullName: found.fullName || found.username,
+      batch: found.batch || "2028",
+      status: found.status || "ACTIVE",
+    });
     setAuthModal(null);
     setLoginForm({ username: "", password: "" });
-    showToast(`Welcome back, ${found.username}!`);
+    if (found.role === "student") {
+      setActivePage("my-course");
+    } else if (found.role === "admin") {
+      setActivePage("admin");
+    }
+    showToast(`Welcome back, ${found.fullName || found.username}!`);
   };
 
   const handleSignup = (e) => {
     e.preventDefault();
     setAuthError("");
     const uname = signupForm.username.trim();
-    if (!uname || !signupForm.password) {
+    const fname = signupForm.fullName.trim();
+    const age = signupForm.age.trim();
+    const school = signupForm.school.trim();
+    const phone = signupForm.phone.trim();
+    if (
+      !fname ||
+      !age ||
+      !school ||
+      !phone ||
+      !uname ||
+      !signupForm.password ||
+      !signupForm.confirmPassword
+    ) {
       setAuthError("Please fill in all fields.");
+      return;
+    }
+    if (signupForm.password !== signupForm.confirmPassword) {
+      setAuthError("Passwords do not match.");
       return;
     }
     if (users.some((u) => u.username.toLowerCase() === uname.toLowerCase())) {
@@ -246,44 +331,129 @@ export default function App() {
       username: uname,
       password: signupForm.password,
       role: "student",
+      fullName: fname,
+      age,
+      school,
+      phone,
+      attempt: signupForm.attempt,
+      batch: signupForm.batch,
+      status: "PENDING",
+      createdAt: new Date().toLocaleDateString(),
     };
     setUsers((prev) => [...prev, newUser]);
-    setCurrentUser({ username: newUser.username, role: "student" });
+    setCurrentUser({
+      username: newUser.username,
+      role: "student",
+      fullName: newUser.fullName,
+      batch: newUser.batch,
+      status: "PENDING",
+    });
     setJoinedBatches((prev) => ({
       ...prev,
       [newUser.username]: [signupForm.batch],
     }));
     setAuthModal(null);
-    setSignupForm({ username: "", password: "", batch: batches[0]?.year || "2027" });
-    showToast(`Account created! Joined ${signupForm.batch} Class.`);
+    setSignupForm({
+      fullName: "",
+      age: "",
+      school: "",
+      phone: "",
+      attempt: "1st",
+      username: "",
+      password: "",
+      confirmPassword: "",
+      batch: batches[0]?.year || "2028",
+    });
+    setActivePage("my-course");
+    showToast("Registration successful! Your account is pending payment confirmation.");
   };
 
   const handleLogout = () => {
     setCurrentUser(null);
+    setActivePage("home");
     showToast("Logged out successfully.");
+  };
+
+  const handleToggleStudentStatus = (username, currentStatus) => {
+    if (currentUser?.role !== "admin") return;
+    const nextStatus = currentStatus === "ACTIVE" ? "PENDING" : "ACTIVE";
+    const confirmMsg =
+      nextStatus === "ACTIVE"
+        ? `Allow class access for ${username}?`
+        : `Remove class access for ${username}?`;
+    if (!window.confirm(confirmMsg)) return;
+    setUsers((prev) =>
+      prev.map((u) => (u.username === username ? { ...u, status: nextStatus } : u))
+    );
+    showToast(
+      nextStatus === "ACTIVE"
+        ? `Access allowed for ${username}`
+        : `Access removed for ${username}`
+    );
+  };
+
+  const handleSaveZoom = (e) => {
+    e.preventDefault();
+    if (currentUser?.role !== "admin") return;
+    if (!zoomForm.link.trim() || !zoomForm.title.trim()) return;
+    const newZoom = {
+      id: Date.now().toString(),
+      batch: zoomForm.batch,
+      title: zoomForm.title.trim(),
+      link: zoomForm.link.trim(),
+      date: zoomForm.date || "Upcoming",
+      time: zoomForm.time || "",
+    };
+    setZoomLinks((prev) => [newZoom, ...prev]);
+    setZoomForm({ ...zoomForm, title: "", link: "", date: "", time: "" });
+    showToast(`Zoom link added for ${zoomForm.batch} Batch!`);
+  };
+
+  const handleDeleteZoom = (id) => {
+    if (currentUser?.role !== "admin") return;
+    setZoomLinks((prev) => prev.filter((z) => z.id !== id));
+    showToast("Zoom link deleted.");
+  };
+
+  const handlePdfUpload = (e) => {
+    const file = e.target.files?.[0];
+    if (!file || currentUser?.role !== "admin") return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const newPdf = {
+        id: Date.now().toString(),
+        batch: pdfBatch,
+        title: pdfTitle.trim() || file.name,
+        fileName: file.name,
+        dataUrl: reader.result,
+        uploadedAt: new Date().toLocaleDateString(),
+      };
+      setPdfs((prev) => [newPdf, ...prev]);
+      setPdfTitle("");
+      e.target.value = "";
+      showToast(`PDF uploaded for ${pdfBatch} Batch!`);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleDeletePdf = (id) => {
+    if (currentUser?.role !== "admin") return;
+    setPdfs((prev) => prev.filter((p) => p.id !== id));
+    showToast("PDF deleted.");
   };
 
   const handleJoinClass = (year) => {
     if (!currentUser) {
       setSignupForm((prev) => ({ ...prev, batch: year }));
       setAuthError("");
-      setAuthModal("login");
+      setAuthModal("signup");
       return;
     }
-    if (currentUser.role === "admin") {
-      showToast("Logged in as Admin. Switch to a student account to join.");
+    if (currentUser.role === "student") {
+      setActivePage("my-course");
       return;
     }
-    const userBatches = joinedBatches[currentUser.username] || [];
-    if (userBatches.includes(year)) {
-      showToast(`You have already joined the ${year} Class.`);
-      return;
-    }
-    setJoinedBatches((prev) => ({
-      ...prev,
-      [currentUser.username]: [...userBatches, year],
-    }));
-    showToast(`Successfully joined the ${year} Class!`);
+    showToast("Logged in as Admin.");
   };
 
   const handleAddYear = (e) => {
@@ -351,9 +521,25 @@ export default function App() {
 
           {/* Center: Navigation Links */}
           <nav className="nav-links" aria-label="Main navigation">
-            <a href="#home">{t.navHome}</a>
-            <a href="#classes">{t.navClasses}</a>
-            <a href="#about">{t.navAbout}</a>
+            <a href="#home" onClick={() => setActivePage("home")}>{t.navHome}</a>
+            <a href="#classes" onClick={() => setActivePage("home")}>{t.navClasses}</a>
+            <a href="#about" onClick={() => setActivePage("home")}>{t.navAbout}</a>
+            <button
+              type="button"
+              className="nav-my-course"
+              onClick={() => {
+                if (!currentUser) {
+                  setAuthError("");
+                  setAuthModal("login");
+                } else if (currentUser.role === "admin") {
+                  setActivePage("admin");
+                } else {
+                  setActivePage("my-course");
+                }
+              }}
+            >
+              {currentUser?.role === "admin" ? t.navAdminPanel : t.navMyCourse}
+            </button>
           </nav>
 
           {/* Right: Language Toggle & Sign In */}
@@ -406,7 +592,7 @@ export default function App() {
       </header>
 
       <main id="home">
-        {currentUser?.role === "admin" ? (
+        {currentUser?.role === "admin" && activePage === "admin" ? (
           /* Admin Dashboard View */
           <section className="classes-section">
             <div className="container">
@@ -451,6 +637,412 @@ export default function App() {
                   <p>Click to create a new tuition class batch.</p>
                 </button>
               </div>
+
+              {/* Admin: Students Management by Batch */}
+              <div className="admin-students-panel">
+                <div className="admin-panel-top">
+                  <div>
+                    <h2>Registered Students</h2>
+                    <p>Manage payment access per batch.</p>
+                  </div>
+                  <div className="admin-filters">
+                    <input
+                      type="text"
+                      className="admin-search"
+                      placeholder="Search name, username, phone..."
+                      value={studentSearch}
+                      onChange={(e) => setStudentSearch(e.target.value)}
+                    />
+                    <select
+                      value={studentFilter}
+                      onChange={(e) => setStudentFilter(e.target.value)}
+                      className="admin-filter-select"
+                    >
+                      <option value="ALL">All Status</option>
+                      <option value="PENDING">Pending</option>
+                      <option value="ACTIVE">Active</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="batch-tabs">
+                  {batches.map((b) => {
+                    const count = users.filter(
+                      (u) => u.role === "student" && u.batch === b.year
+                    ).length;
+                    return (
+                      <button
+                        key={b.id}
+                        type="button"
+                        className={`batch-tab ${
+                          adminBatchTab === b.year ? "active" : ""
+                        }`}
+                        onClick={() => setAdminBatchTab(b.year)}
+                      >
+                        {b.year} Batch <span className="tab-count">{count}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {(() => {
+                  const filteredStudents = users.filter((u) => {
+                    if (u.role !== "student" || u.batch !== adminBatchTab)
+                      return false;
+                    if (studentFilter !== "ALL" && u.status !== studentFilter)
+                      return false;
+                    const q = studentSearch.trim().toLowerCase();
+                    if (!q) return true;
+                    return (
+                      (u.fullName || "").toLowerCase().includes(q) ||
+                      u.username.toLowerCase().includes(q) ||
+                      (u.phone || "").toLowerCase().includes(q)
+                    );
+                  });
+
+                  if (filteredStudents.length === 0) {
+                    return (
+                      <div className="empty-state">
+                        No students found in {adminBatchTab} Batch.
+                      </div>
+                    );
+                  }
+
+                  return (
+                    <div className="students-table-wrap">
+                      <table className="students-table">
+                        <thead>
+                          <tr>
+                            <th>Name</th>
+                            <th>Age</th>
+                            <th>School</th>
+                            <th>Attempt</th>
+                            <th>Username</th>
+                            <th>Phone</th>
+                            <th>Signed Up</th>
+                            <th>Status</th>
+                            <th>Action</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {filteredStudents.map((st) => (
+                            <tr key={st.username}>
+                              <td data-label="Name">{st.fullName || st.username}</td>
+                              <td data-label="Age">{st.age || "-"}</td>
+                              <td data-label="School">{st.school || "-"}</td>
+                              <td data-label="Attempt">{st.attempt || "-"}</td>
+                              <td data-label="Username">{st.username}</td>
+                              <td data-label="Phone">{st.phone || "-"}</td>
+                              <td data-label="Signed Up">{st.createdAt || "-"}</td>
+                              <td data-label="Status">
+                                <span
+                                  className={`status-badge ${
+                                    st.status === "ACTIVE"
+                                      ? "status-active"
+                                      : "status-pending"
+                                  }`}
+                                >
+                                  {st.status || "PENDING"}
+                                </span>
+                              </td>
+                              <td data-label="Action">
+                                <button
+                                  type="button"
+                                  className={
+                                    st.status === "ACTIVE"
+                                      ? "btn-remove-access"
+                                      : "btn-allow-access"
+                                  }
+                                  onClick={() =>
+                                    handleToggleStudentStatus(
+                                      st.username,
+                                      st.status || "PENDING"
+                                    )
+                                  }
+                                >
+                                  {st.status === "ACTIVE"
+                                    ? "Remove Access"
+                                    : "Allow Access"}
+                                </button>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  );
+                })()}
+              </div>
+
+              {/* Admin: Zoom Links & Weekly PDFs */}
+              <div className="admin-tools-grid">
+                <div className="admin-tool-card">
+                  <h3>Zoom Links (Per Batch)</h3>
+                  <p>Only ACTIVE students in the selected batch will see this.</p>
+                  <form onSubmit={handleSaveZoom} className="admin-inline-form">
+                    <select
+                      value={zoomForm.batch}
+                      onChange={(e) =>
+                        setZoomForm({ ...zoomForm, batch: e.target.value })
+                      }
+                    >
+                      {batches.map((b) => (
+                        <option key={b.id} value={b.year}>
+                          {b.year} Batch
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      type="text"
+                      required
+                      placeholder="Class Title (e.g. Pure Maths - Integration)"
+                      value={zoomForm.title}
+                      onChange={(e) =>
+                        setZoomForm({ ...zoomForm, title: e.target.value })
+                      }
+                    />
+                    <input
+                      type="url"
+                      required
+                      placeholder="https://zoom.us/j/..."
+                      value={zoomForm.link}
+                      onChange={(e) =>
+                        setZoomForm({ ...zoomForm, link: e.target.value })
+                      }
+                    />
+                    <div className="form-row-2">
+                      <input
+                        type="date"
+                        value={zoomForm.date}
+                        onChange={(e) =>
+                          setZoomForm({ ...zoomForm, date: e.target.value })
+                        }
+                      />
+                      <input
+                        type="time"
+                        value={zoomForm.time}
+                        onChange={(e) =>
+                          setZoomForm({ ...zoomForm, time: e.target.value })
+                        }
+                      />
+                    </div>
+                    <button type="submit" className="btn btn-primary">
+                      Add Zoom Link
+                    </button>
+                  </form>
+                  {zoomLinks.length > 0 && (
+                    <ul className="admin-pdf-list">
+                      {zoomLinks.map((z) => (
+                        <li key={z.id}>
+                          <span>
+                            🎥 <strong>[{z.batch}]</strong> {z.title} ({z.date}{" "}
+                            {z.time})
+                          </span>
+                          <button
+                            type="button"
+                            className="btn-delete"
+                            onClick={() => handleDeleteZoom(z.id)}
+                          >
+                            Delete
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+
+                <div className="admin-tool-card">
+                  <h3>Upload Weekly PDF (Per Batch)</h3>
+                  <p>Only ACTIVE students in the selected batch can download.</p>
+                  <div className="admin-pdf-upload">
+                    <select
+                      value={pdfBatch}
+                      onChange={(e) => setPdfBatch(e.target.value)}
+                    >
+                      {batches.map((b) => (
+                        <option key={b.id} value={b.year}>
+                          {b.year} Batch
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      type="text"
+                      placeholder="PDF Title (optional)"
+                      value={pdfTitle}
+                      onChange={(e) => setPdfTitle(e.target.value)}
+                    />
+                    <input
+                      type="file"
+                      accept="application/pdf"
+                      onChange={handlePdfUpload}
+                    />
+                  </div>
+                  {pdfs.length > 0 && (
+                    <ul className="admin-pdf-list">
+                      {pdfs.map((pdf) => (
+                        <li key={pdf.id}>
+                          <span>
+                            📄 <strong>[{pdf.batch || "ALL"}]</strong> {pdf.title}
+                          </span>
+                          <button
+                            type="button"
+                            className="btn-delete"
+                            onClick={() => handleDeletePdf(pdf.id)}
+                          >
+                            Delete
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </div>
+            </div>
+          </section>
+        ) : activePage === "my-course" && currentUser ? (
+          /* Student My Course Page */
+          <section className="my-course-section">
+            <div className="container">
+              <div className="my-course-header">
+                <div>
+                  <span className="hero-tag">
+                    <span className="dot" />{" "}
+                    {lang === "si" ? "මගේ පාඨමාලාව" : "MY COURSE"}
+                  </span>
+                  <h1>
+                    {lang === "si"
+                      ? `ආයුබෝවන්, ${currentUser.username}! 👋`
+                      : `Welcome back, ${currentUser.username}! 👋`}
+                  </h1>
+                  <p>
+                    {lang === "si"
+                      ? "ඔබගේ සජීවී පන්ති සහ සතිපතා PDF සටහන් මෙතැනින් ලබාගන්න."
+                      : "Access your live Zoom classes and weekly study PDFs below."}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  onClick={() => setActivePage("home")}
+                >
+                  ← {lang === "si" ? "මුල් පිටුවට" : "Back to Home"}
+                </button>
+              </div>
+
+              {(() => {
+                const liveStudent =
+                  users.find((u) => u.username === currentUser.username) ||
+                  currentUser;
+                const isPending = liveStudent.status !== "ACTIVE";
+                const myBatch = liveStudent.batch || "2028";
+                const myZooms = isPending
+                  ? []
+                  : zoomLinks.filter((z) => z.batch === myBatch);
+                const myPdfs = isPending
+                  ? []
+                  : pdfs.filter((p) => !p.batch || p.batch === myBatch);
+
+                if (isPending) {
+                  return (
+                    <div className="pending-payment-card">
+                      <div className="pending-lock-icon" aria-hidden="true">
+                        🔒
+                      </div>
+                      <div>
+                        <h2>
+                          {lang === "si"
+                            ? "ගෙවීම් තහවුරු කර නැත"
+                            : "Payment Pending"}
+                        </h2>
+                        <p>
+                          {lang === "si"
+                            ? "ඔබගේ ගෙවීම තවම තහවුරු කර නැත. පන්ති දිගටම කරගෙන යාමට කරුණාකර ඉක්මනින් ගෙවීම් කටයුතු සම්පූර්ණ කරන්න."
+                            : "Your payment is not confirmed yet. Please complete your payment soon to continue your classes."}
+                        </p>
+                      </div>
+                    </div>
+                  );
+                }
+
+                return (
+                  <div className="my-course-grid">
+                    {/* Zoom Link Card */}
+                    <div className="course-card zoom-card">
+                      <div className="course-card-icon">🎥</div>
+                      <h2>
+                        {lang === "si"
+                          ? `සජීවී Zoom පන්තිය (${myBatch})`
+                          : `Live Zoom Class (${myBatch} Batch)`}
+                      </h2>
+                      {myZooms.length === 0 ? (
+                        <p>
+                          {lang === "si"
+                            ? "දැනට Zoom link එකක් දමා නොමැත."
+                            : "No live Zoom link has been posted yet."}
+                        </p>
+                      ) : (
+                        <div className="zoom-list">
+                          {myZooms.map((z) => (
+                            <div key={z.id} className="zoom-item">
+                              <div className="zoom-meta">
+                                <strong>{z.title}</strong>
+                                <span>
+                                  📅 {z.date} {z.time ? `• ⏰ ${z.time}` : ""}
+                                </span>
+                              </div>
+                              <a
+                                href={z.link}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="btn-3d btn-3d-blue"
+                              >
+                                {lang === "si"
+                                  ? "Zoom පන්තියට එක්වන්න →"
+                                  : "Join Zoom Class →"}
+                              </a>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Weekly Plan & PDFs Card */}
+                    <div className="course-card pdf-card">
+                      <div className="course-card-icon">📅</div>
+                      <h2>
+                        {lang === "si"
+                          ? `සතිපතා සැලැස්ම (${myBatch})`
+                          : `Weekly Plan & PDFs (${myBatch} Batch)`}
+                      </h2>
+                      {myPdfs.length === 0 ? (
+                        <p>
+                          {lang === "si"
+                            ? "දැනට PDF සටහන් upload කර නොමැත."
+                            : "No PDFs uploaded yet for this week."}
+                        </p>
+                      ) : (
+                        <ul className="student-pdf-list">
+                          {myPdfs.map((pdf) => (
+                            <li key={pdf.id}>
+                              <div>
+                                <strong>📄 {pdf.title}</strong>
+                                <span>{pdf.uploadedAt}</span>
+                              </div>
+                              <a
+                                href={pdf.dataUrl}
+                                download={pdf.fileName}
+                                className="btn btn-primary"
+                              >
+                                {lang === "si" ? "Download" : "Download PDF"}
+                              </a>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
           </section>
         ) : (
@@ -724,9 +1316,8 @@ export default function App() {
                     type="button"
                     className="link-btn"
                     onClick={() => {
-                      setAuthModal(null);
-                      const el = document.getElementById("classes");
-                      if (el) el.scrollIntoView({ behavior: "smooth" });
+                      setAuthError("");
+                      setAuthModal("signup");
                     }}
                   >
                     {t.registerHere}
@@ -746,13 +1337,13 @@ export default function App() {
         </div>
       )}
 
-      {/* Sign Up Modal */}
+      {/* Registration Modal */}
       {authModal === "signup" && (
         <div
           className="modal-backdrop open"
           onClick={(e) => e.target === e.currentTarget && setAuthModal(null)}
         >
-          <div className="modal" role="dialog" aria-labelledby="signupTitle">
+          <div className="modal modal-register" role="dialog" aria-labelledby="signupTitle">
             <button
               type="button"
               className="modal-close"
@@ -761,68 +1352,170 @@ export default function App() {
             >
               &times;
             </button>
-            <h2 id="signupTitle">Create Student Account</h2>
-            <p className="modal-desc">
-              Sign up to join your tuition class batch.
-            </p>
-            {authError && <div className="form-error">{authError}</div>}
-            <form onSubmit={handleSignup} className="auth-form">
-              <label>
-                Username
-                <input
-                  type="text"
-                  required
-                  placeholder="Choose a username"
-                  value={signupForm.username}
-                  onChange={(e) =>
-                    setSignupForm({ ...signupForm, username: e.target.value })
-                  }
-                />
-              </label>
-              <label>
-                Select Batch
-                <select
-                  value={signupForm.batch}
-                  onChange={(e) =>
-                    setSignupForm({ ...signupForm, batch: e.target.value })
-                  }
+            <div className="modal-grad-header">
+              <span className="modal-float-sym ms-1">∫</span>
+              <span className="modal-float-sym ms-2">π</span>
+              <span className="modal-float-sym ms-3">√</span>
+              <span className="modal-float-sym ms-4">Σ</span>
+              <h2 id="signupTitle">
+                {lang === "si" ? "පන්තියට ලියාපදිංචි වන්න" : "Student Registration"}
+              </h2>
+              <p>
+                {lang === "si"
+                  ? "ඔබේ තොරතුරු ඇතුළත් කර ලියාපදිංචි වන්න."
+                  : "Fill in your details to join your A/L Combined Maths batch."}
+              </p>
+            </div>
+            <div className="modal-form-body">
+              {authError && <div className="form-error">{authError}</div>}
+              <form onSubmit={handleSignup} className="auth-form">
+                <label>
+                  {lang === "si" ? "පූර්ණ නම" : "Full Name"}
+                  <input
+                    type="text"
+                    required
+                    placeholder="Kasun Perera"
+                    value={signupForm.fullName}
+                    onChange={(e) =>
+                      setSignupForm({ ...signupForm, fullName: e.target.value })
+                    }
+                  />
+                </label>
+                <div className="form-row-2">
+                  <label>
+                    {lang === "si" ? "වයස" : "Age"}
+                    <input
+                      type="number"
+                      min="14"
+                      max="30"
+                      required
+                      placeholder="18"
+                      value={signupForm.age}
+                      onChange={(e) =>
+                        setSignupForm({ ...signupForm, age: e.target.value })
+                      }
+                    />
+                  </label>
+                  <label>
+                    {lang === "si" ? "දුරකථන අංකය" : "Phone Number"}
+                    <input
+                      type="tel"
+                      required
+                      placeholder="0771234567"
+                      value={signupForm.phone}
+                      onChange={(e) =>
+                        setSignupForm({ ...signupForm, phone: e.target.value })
+                      }
+                    />
+                  </label>
+                </div>
+                <label>
+                  {lang === "si" ? "පාසල" : "School"}
+                  <input
+                    type="text"
+                    required
+                    placeholder="Royal College, Colombo"
+                    value={signupForm.school}
+                    onChange={(e) =>
+                      setSignupForm({ ...signupForm, school: e.target.value })
+                    }
+                  />
+                </label>
+                <div className="form-row-2">
+                  <label>
+                    {lang === "si" ? "වර්ෂය" : "Batch Year"}
+                    <select
+                      value={signupForm.batch}
+                      onChange={(e) =>
+                        setSignupForm({ ...signupForm, batch: e.target.value })
+                      }
+                    >
+                      {batches.map((b) => (
+                        <option key={b.id} value={b.year}>
+                          {b.year}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    {lang === "si" ? "වාරය (Shy)" : "Attempt"}
+                    <div className="attempt-pills">
+                      {["1st", "2nd", "3rd"].map((att) => (
+                        <button
+                          key={att}
+                          type="button"
+                          className={`attempt-btn ${
+                            signupForm.attempt === att ? "active" : ""
+                          }`}
+                          onClick={() =>
+                            setSignupForm({ ...signupForm, attempt: att })
+                          }
+                        >
+                          {att}
+                        </button>
+                      ))}
+                    </div>
+                  </label>
+                </div>
+                <label>
+                  {lang === "si" ? "පරිශීලක නාමය" : "Username"}
+                  <input
+                    type="text"
+                    required
+                    placeholder="Choose a username"
+                    value={signupForm.username}
+                    onChange={(e) =>
+                      setSignupForm({ ...signupForm, username: e.target.value })
+                    }
+                  />
+                </label>
+                <div className="form-row-2">
+                  <label>
+                    {lang === "si" ? "මුරපදය" : "Password"}
+                    <input
+                      type="password"
+                      required
+                      placeholder="••••••••"
+                      value={signupForm.password}
+                      onChange={(e) =>
+                        setSignupForm({ ...signupForm, password: e.target.value })
+                      }
+                    />
+                  </label>
+                  <label>
+                    {lang === "si" ? "මුරපදය තහවුරු කරන්න" : "Confirm Password"}
+                    <input
+                      type="password"
+                      required
+                      placeholder="••••••••"
+                      value={signupForm.confirmPassword}
+                      onChange={(e) =>
+                        setSignupForm({
+                          ...signupForm,
+                          confirmPassword: e.target.value,
+                        })
+                      }
+                    />
+                  </label>
+                </div>
+                <button type="submit" className="btn-3d btn-3d-blue">
+                  {lang === "si" ? "දැන් ලියාපදිංචි වන්න" : "Register Now"}
+                </button>
+              </form>
+              <p className="modal-switch">
+                Already have an account?{" "}
+                <button
+                  type="button"
+                  className="link-btn"
+                  onClick={() => {
+                    setAuthError("");
+                    setAuthModal("login");
+                  }}
                 >
-                  {batches.map((b) => (
-                    <option key={b.id} value={b.year}>
-                      {b.year} Class
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Password
-                <input
-                  type="password"
-                  required
-                  placeholder="Create a password"
-                  value={signupForm.password}
-                  onChange={(e) =>
-                    setSignupForm({ ...signupForm, password: e.target.value })
-                  }
-                />
-              </label>
-              <button type="submit" className="btn btn-primary btn-full">
-                Sign Up
-              </button>
-            </form>
-            <p className="modal-switch">
-              Already have an account?{" "}
-              <button
-                type="button"
-                className="link-btn"
-                onClick={() => {
-                  setAuthError("");
-                  setAuthModal("login");
-                }}
-              >
-                Sign In
-              </button>
-            </p>
+                  Sign In
+                </button>
+              </p>
+            </div>
           </div>
         </div>
       )}
