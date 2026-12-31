@@ -193,6 +193,7 @@ export default function App() {
   });
   const [pdfBatch, setPdfBatch] = useState("2028");
   const [pdfTitle, setPdfTitle] = useState("");
+  const [selectedPdfFile, setSelectedPdfFile] = useState(null);
   const [adminBatchTab, setAdminBatchTab] = useState("2028");
   const [studentSearch, setStudentSearch] = useState("");
   const [studentFilter, setStudentFilter] = useState("ALL"); // "ALL" | "PENDING" | "ACTIVE"
@@ -415,25 +416,29 @@ export default function App() {
     showToast("Zoom link deleted.");
   };
 
-  const handlePdfUpload = (e) => {
-    const file = e.target.files?.[0];
-    if (!file || currentUser?.role !== "admin") return;
+  const handlePdfSubmit = (e) => {
+    e.preventDefault();
+    if (!selectedPdfFile || currentUser?.role !== "admin") {
+      showToast("Please choose a PDF file first.");
+      return;
+    }
     const reader = new FileReader();
     reader.onload = () => {
       const newPdf = {
         id: Date.now().toString(),
         batch: pdfBatch,
-        title: pdfTitle.trim() || file.name,
-        fileName: file.name,
+        title: pdfTitle.trim() || selectedPdfFile.name,
+        fileName: selectedPdfFile.name,
         dataUrl: reader.result,
         uploadedAt: new Date().toLocaleDateString(),
       };
       setPdfs((prev) => [newPdf, ...prev]);
       setPdfTitle("");
-      e.target.value = "";
+      setSelectedPdfFile(null);
+      e.target.reset();
       showToast(`PDF uploaded for ${pdfBatch} Batch!`);
     };
-    reader.readAsDataURL(file);
+    reader.readAsDataURL(selectedPdfFile);
   };
 
   const handleDeletePdf = (id) => {
@@ -776,9 +781,14 @@ export default function App() {
 
               {/* Admin: Zoom Links & Weekly PDFs */}
               <div className="admin-tools-grid">
-                <div className="admin-tool-card">
-                  <h3>Zoom Links (Per Batch)</h3>
-                  <p>Only ACTIVE students in the selected batch will see this.</p>
+                <div className="admin-tool-card admin-tool-blue">
+                  <div className="tool-card-header">
+                    <span className="tool-icon">🎥</span>
+                    <div>
+                      <h3>Zoom Links (Per Batch)</h3>
+                      <p>Only ACTIVE students in the selected batch will see this.</p>
+                    </div>
+                  </div>
                   <form onSubmit={handleSaveZoom} className="admin-inline-form">
                     <select
                       value={zoomForm.batch}
@@ -826,7 +836,7 @@ export default function App() {
                         }
                       />
                     </div>
-                    <button type="submit" className="btn btn-primary">
+                    <button type="submit" className="btn-3d btn-3d-blue">
                       Add Zoom Link
                     </button>
                   </form>
@@ -834,10 +844,10 @@ export default function App() {
                     <ul className="admin-pdf-list">
                       {zoomLinks.map((z) => (
                         <li key={z.id}>
-                          <span>
-                            🎥 <strong>[{z.batch}]</strong> {z.title} ({z.date}{" "}
-                            {z.time})
-                          </span>
+                          <div className="list-item-info">
+                            <strong>🎥 [{z.batch}] {z.title}</strong>
+                            <span>{z.date} {z.time}</span>
+                          </div>
                           <button
                             type="button"
                             className="btn-delete"
@@ -851,10 +861,15 @@ export default function App() {
                   )}
                 </div>
 
-                <div className="admin-tool-card">
-                  <h3>Upload Weekly PDF (Per Batch)</h3>
-                  <p>Only ACTIVE students in the selected batch can download.</p>
-                  <div className="admin-pdf-upload">
+                <div className="admin-tool-card admin-tool-purple">
+                  <div className="tool-card-header">
+                    <span className="tool-icon">📄</span>
+                    <div>
+                      <h3>Upload Weekly PDF (Per Batch)</h3>
+                      <p>Only ACTIVE students in the selected batch can download.</p>
+                    </div>
+                  </div>
+                  <form onSubmit={handlePdfSubmit} className="admin-pdf-upload">
                     <select
                       value={pdfBatch}
                       onChange={(e) => setPdfBatch(e.target.value)}
@@ -871,19 +886,32 @@ export default function App() {
                       value={pdfTitle}
                       onChange={(e) => setPdfTitle(e.target.value)}
                     />
-                    <input
-                      type="file"
-                      accept="application/pdf"
-                      onChange={handlePdfUpload}
-                    />
-                  </div>
+                    <label className="file-drop-label">
+                      <input
+                        type="file"
+                        accept="application/pdf"
+                        onChange={(e) =>
+                          setSelectedPdfFile(e.target.files?.[0] || null)
+                        }
+                      />
+                      <span>
+                        {selectedPdfFile
+                          ? `📎 ${selectedPdfFile.name}`
+                          : "📁 Choose PDF File..."}
+                      </span>
+                    </label>
+                    <button type="submit" className="btn-3d btn-3d-purple">
+                      Upload PDF
+                    </button>
+                  </form>
                   {pdfs.length > 0 && (
                     <ul className="admin-pdf-list">
                       {pdfs.map((pdf) => (
                         <li key={pdf.id}>
-                          <span>
-                            📄 <strong>[{pdf.batch || "ALL"}]</strong> {pdf.title}
-                          </span>
+                          <div className="list-item-info">
+                            <strong>📄 [{pdf.batch || "ALL"}] {pdf.title}</strong>
+                            <span>{pdf.uploadedAt}</span>
+                          </div>
                           <button
                             type="button"
                             className="btn-delete"
